@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIDAGRI & PP 0042 (2021–2026) · Análisis Presupuestal UNMSM</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#inicio" class="brand-btn" title="Volver a la portada">
+        <div class="brand-circle">M13</div>
+        <div class="brand-text">
+          <span class="brand-title">MIDAGRI · PP 0042</span>
+          <span class="brand-sub">UNMSM · Finanzas Públicas</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" id="main-nav">
+        <a href="#inicio" class="nav-pill" data-route="inicio">Portada</a>
+        <a href="#resumen" class="nav-pill" data-route="resumen">Resumen</a>
+        <a href="#analisis" class="nav-pill" data-route="analisis">Análisis</a>
+        <a href="#hallazgos" class="nav-pill" data-route="hallazgos">Hallazgos</a>
+        <a href="#metodologia" class="nav-pill" data-route="metodologia">Metodología</a>
+        <a href="#equipo" class="nav-pill" data-route="equipo">Equipo</a>
+      </nav>
+
+      <div class="nav-downloads">
+        <a href="Trabajo_Final_MIDAGRI.pdf" download class="dl-chip pdf" title="Descargar informe completo en PDF">
+          ↓ Informe PDF
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <script src="data/midagri_data.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
