@@ -269,7 +269,7 @@ function getAnalisisSubtabHTML() {
           <p class="card-note">El peso del gasto corriente subió de 54.2% (2021) a 75.1% (2026), impulsado por emergencias en PP 0068.</p>
           <div id="plot-1b-tg" class="plot-box"></div>
         </div>
-        <div class="card4 c6">
+        <div class="card4 c12">
           <div class="card-head">
             <div>
               <div class="card-kicker">Sección 1.c &middot; Clasificador económico</div>
@@ -282,12 +282,22 @@ function getAnalisisSubtabHTML() {
         <div class="card4 c6">
           <div class="card-head">
             <div>
-              <div class="card-kicker">Sección 1.d &middot; Cruce Categoría × Tipo</div>
+              <div class="card-kicker">Sección 1.d &middot; Gráfico 1.d.1 (Tono oscuro = Capital, claro = Corriente)</div>
+              <h3 class="card-title">Pliego 013 por Categoría y Tipo de Gasto</h3>
+            </div>
+          </div>
+          <p class="card-note">14 combinaciones (PP 0039 excluido por PIM nulo). La sustitución hacia emergencias (PP 0068 corriente) explica el giro de composición.</p>
+          <div id="plot-1d-stack" class="plot-box tall"></div>
+        </div>
+        <div class="card4 c6">
+          <div class="card-head">
+            <div>
+              <div class="card-kicker">Sección 1.d &middot; Gráfico 1.d.2 (Capital / PIM de cada categoría)</div>
               <h3 class="card-title">Peso del Gasto de Capital por Categoría (%)</h3>
             </div>
           </div>
-          <p class="card-note">PP 0042 mantiene &gt;96% en capital; PP 0068 cayó de 55.2% (2021) a 4.5% (2026).</p>
-          <div id="plot-1d-cap" class="plot-box"></div>
+          <p class="card-note">El peso del capital en el pliego cayó de <strong>45.8% (2021)</strong> a <strong>24.9% (2026)</strong>; en 2026 destacan 0042 (96%), 0130 (79%) y 0068 (4%).</p>
+          <div id="plot-1d-cap" class="plot-box tall"></div>
         </div>
       </div>
     `;
