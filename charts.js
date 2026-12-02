@@ -347,30 +347,146 @@ function renderPliegoCharts(filters) {
     }));
   }
 
-  // 1d Peso del gasto de capital por categoría (2021 vs último año)
+  // 1d.1 PIM del Pliego 013 por categoría y tipo de gasto (14 series apiladas)
+  const el1dStack = document.getElementById('plot-1d-stack');
+  if (el1dStack) {
+    const rows = getSeriesValues('1d_Cat_x_TG', metric, mode, years, 1e6)
+      .filter(r => !r.isTotal && !(`${r.key} ${r.label}`).includes('0039'));
+
+    const colorByLabel = {
+      '0042 Recursos hídricos - capital': '#1f4e78',
+      '0042 Recursos hídricos - corriente': '#a6c8e0',
+      '0068 Desastres - capital': '#b44d19',
+      '0068 Desastres - corriente': '#f4b183',
+      '0089 Suelos agrarios - capital': '#7f6000',
+      '0089 Suelos agrarios - corriente': '#ffe699',
+      '0121 Articulación al mercado - capital': '#38761d',
+      '0121 Articulación al mercado - corriente': '#b6d7a8',
+      '0130 Forestal y fauna - capital': '#6e1628',
+      '0130 Forestal y fauna - corriente': '#d5a6bd',
+      '9001 Acciones centrales - capital': '#434343',
+      '9001 Acciones centrales - corriente': '#cccccc',
+      '9002 APNOP - capital': '#1b5e3a',
+      '9002 APNOP - corriente': '#93d2b0',
+    };
+
+    const orderedLabels = [
+      '0042 Recursos hídricos - capital',
+      '0042 Recursos hídricos - corriente',
+      '0068 Desastres - capital',
+      '0068 Desastres - corriente',
+      '0089 Suelos agrarios - capital',
+      '0089 Suelos agrarios - corriente',
+      '0121 Articulación al mercado - capital',
+      '0121 Articulación al mercado - corriente',
+      '0130 Forestal y fauna - capital',
+      '0130 Forestal y fauna - corriente',
+      '9001 Acciones centrales - capital',
+      '9001 Acciones centrales - corriente',
+      '9002 APNOP - capital',
+      '9002 APNOP - corriente',
+    ];
+
+    const traces = [];
+    orderedLabels.forEach(lbl => {
+      const s = rows.find(r => r.label === lbl);
+      if (!s) return;
+      traces.push({
+        x: years,
+        y: s.values,
+        name: shortName(s.label, 30),
+        type: 'bar',
+        marker: { color: colorByLabel[lbl] || '#888' },
+        hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
+      });
+    });
+
+    // Totales anuales encima de cada barra
+    const totals = years.map((_, yi) =>
+      rows.reduce((acc, r) => acc + (r.values[yi] || 0), 0)
+    );
+    const maxTot = Math.max(...totals, 100);
+    traces.push({
+      x: years,
+      y: totals,
+      text: totals.map(v => Math.round(v).toLocaleString('es-PE')),
+      textposition: 'top center',
+      textfont: { size: 11, color: '#1a1618', family: 'Outfit, sans-serif' },
+      mode: 'text',
+      type: 'scatter',
+      showlegend: false,
+      hoverinfo: 'skip'
+    });
+
+    plotAndResize(el1dStack, traces, baseLayout({
+      barmode: 'stack',
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.15] },
+      legend: { orientation: 'h', y: -0.25, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
+      margin: { t: 32, r: 20, b: 90, l: 64 }
+    }));
+  }
+
+  // 1d.2 Peso del gasto de capital dentro de cada categoría (% Capital / PIM de la categoría)
   const el1d = document.getElementById('plot-1d-cap');
   if (el1d) {
     const rows = getBlock('1d_Cat_x_TG', 'Peso del gasto de capital').filter(r => !r.is_total);
-    const cats = rows.map(r => shortName(r.label, 22));
-    const lastYr = years[years.length - 1];
-    const v21 = rows.map(r => (r.values['2021'] || 0) * 100);
-    const vLast = rows.map(r => (r.values[lastYr] || 0) * 100);
+    const catColors = {
+      '0042': '#1f4e78',
+      '0068': '#b44d19',
+      '0089': '#7f6000',
+      '0121': '#38761d',
+      '0130': '#6e1628',
+      '9001': '#434343',
+      '9002': '#1b5e3a',
+    };
 
-    plotAndResize(el1d, [
-      {
-        x: cats, y: v21,
-        text: fmtLabels(v21, 0, '%'), textposition: 'outside', textfont: { size: 10 },
-        name: '2021 (% Capital)', type: 'bar', marker: { color: '#1b5e3a' }
-      },
-      {
-        x: cats, y: vLast,
-        text: fmtLabels(vLast, 0, '%'), textposition: 'outside', textfont: { size: 10 },
-        name: `${lastYr} (% Capital)`, type: 'bar', marker: { color: '#6e1628' }
-      }
-    ], baseLayout({
-      barmode: 'group',
-      yaxis: { title: '% de gasto de capital en PIM', range: [0, 118], gridcolor: '#f0ecee', ticksuffix: '%' },
-      margin: { t: 32, r: 20, b: 88, l: 60 }
+    const lastYr = years[years.length - 1];
+    const traces = rows.map((r, i) => {
+      const code = r.label.slice(0, 4);
+      const vals = years.map(y => (r.values[y] || 0) * 100);
+      const showEndLabel = ['0042', '0130', '0068'].includes(code);
+      const textArr = years.map((y, idx) =>
+        showEndLabel && y === lastYr ? `${Math.round(vals[idx])}%` : ''
+      );
+      return {
+        x: years,
+        y: vals,
+        text: textArr,
+        textposition: code === '0068' ? 'bottom right' : 'middle right',
+        textfont: { size: 10.5, color: catColors[code] || PALETTE[i % PALETTE.length] },
+        name: shortName(r.label, 24),
+        type: 'scatter',
+        mode: showEndLabel ? 'lines+markers+text' : 'lines+markers',
+        line: { color: catColors[code] || PALETTE[i % PALETTE.length], width: 2.6, shape: 'spline', smoothing: 0.8 },
+        marker: { size: 7 },
+        hovertemplate: `<b>${r.label}</b><br>%{x}: %{y:.1f}%<extra></extra>`
+      };
+    });
+
+    // Línea negra discontinua: Total Pliego 013 (% Capital en PIM)
+    const capEst = getBlock('1b_TipoGasto', 'Estructura del PIM')
+      .find(r => r.label.toLowerCase().includes('capital'));
+    if (capEst) {
+      const totVals = years.map(y => (capEst.values[y] || 0) * 100);
+      traces.push({
+        x: years,
+        y: totVals,
+        text: years.map((y, idx) => y === lastYr ? `${totVals[idx].toFixed(1)}%` : ''),
+        textposition: 'middle right',
+        textfont: { size: 10.5, color: '#1a1618' },
+        name: 'Total Pliego 013',
+        type: 'scatter',
+        mode: 'lines+markers+text',
+        line: { color: '#1a1618', width: 3, dash: 'dash', shape: 'spline', smoothing: 0.8 },
+        marker: { size: 8, symbol: 'square', color: '#1a1618' },
+        hovertemplate: '<b>Total Pliego 013 (% Capital)</b><br>%{x}: %{y:.1f}%<extra></extra>'
+      });
+    }
+
+    plotAndResize(el1d, traces, baseLayout({
+      yaxis: { title: 'Capital / PIM de la categoría (%)', range: [-4, 108], gridcolor: '#f0ecee', ticksuffix: '%' },
+      legend: { orientation: 'h', y: -0.22, x: 0.5, xanchor: 'center', font: { size: 11 } },
+      margin: { t: 28, r: 46, b: 82, l: 64 }
     }));
   }
 }
