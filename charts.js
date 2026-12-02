@@ -9,6 +9,7 @@ const PALETTE = [
   '#3ca36b', // Verde Esmeralda
   '#7d5a50', // Tierra
   '#4a6fa5', // Acero
+  '#6c757d', // Gris neutro
 ];
 
 const ALL_YEARS = ['2021', '2022', '2023', '2024', '2025', '2026'];
@@ -53,6 +54,96 @@ function getSeriesValues(sheetName, metric, mode, years, scale = 1e6) {
   });
 }
 
+function shortLabel(row) {
+  const lbl = row.label || '';
+  const key = row.key || '';
+
+  // Pliegos (Sector 13)
+  if (lbl.startsWith('013 ')) return '013 MIDAGRI';
+  if (lbl.startsWith('018 ')) return '018 Agromercado';
+  if (lbl.startsWith('160 ')) return '160 SENASA';
+  if (lbl.startsWith('163 ')) return '163 INIA';
+  if (lbl.startsWith('164 ')) return '164 ANA';
+  if (lbl.startsWith('165 ')) return '165 SERFOR';
+
+  // Categorías × Tipo de Gasto (1.d)
+  if (lbl.includes(' - capital') || lbl.includes(' - corriente')) {
+    const suffix = lbl.includes(' - capital') ? 'Cap.' : 'Corr.';
+    if (lbl.startsWith('0042 ')) return `0042 Rec. Hídricos - ${suffix}`;
+    if (lbl.startsWith('0068 ')) return `0068 Desastres - ${suffix}`;
+    if (lbl.startsWith('0089 ')) return `0089 Suelos - ${suffix}`;
+    if (lbl.startsWith('0121 ')) return `0121 Articulación - ${suffix}`;
+    if (lbl.startsWith('0130 ')) return `0130 Forestal - ${suffix}`;
+    if (lbl.startsWith('9001 ')) return `9001 Acc. Centrales - ${suffix}`;
+    if (lbl.startsWith('9002 ')) return `9002 APNOP - ${suffix}`;
+  }
+
+  // Categorías (1.a / 1.d.2)
+  if (lbl.startsWith('0042 ')) return '0042 Rec. Hídricos';
+  if (lbl.startsWith('0068 ')) return '0068 Desastres';
+  if (lbl.startsWith('0089 ')) return '0089 Suelos';
+  if (lbl.startsWith('0121 ')) return '0121 Articulación';
+  if (lbl.startsWith('0130 ')) return '0130 Forestal';
+  if (lbl.startsWith('9001 ')) return '9001 Acc. Centrales';
+  if (lbl.startsWith('9002 ')) return '9002 APNOP';
+
+  // Productos PP 0042
+  if (lbl.startsWith('3000001 ')) return '3000001 Acc. Comunes';
+  if (lbl.startsWith('3000528 ')) return '3000528 Prod. Agrarios';
+  if (lbl.startsWith('3000783 ')) return '3000783 Prof. GORE/GL';
+  if (lbl.toLowerCase().includes('proyecto')) return 'Proyectos Inv. (AP−A)';
+
+  // Genéricas
+  if (lbl.startsWith('2.1 ')) return '2.1 Personal';
+  if (lbl.startsWith('2.2 ')) return '2.2 Pensiones';
+  if (lbl.startsWith('2.3 ')) return '2.3 Bienes y Serv.';
+  if (lbl.startsWith('2.4 ')) {
+    if (lbl.includes('(corriente)') || key.includes('5-24')) return '2.4 Donac. (Corr.)';
+    if (lbl.includes('(capital)') || key.includes('6-24')) return '2.4 Donac. (Cap.)';
+    return '2.4 Donac. y Transf.';
+  }
+  if (lbl.startsWith('2.5 ')) {
+    if (lbl.includes('(capital)') || key.includes('6-25')) return '2.5 Otros (Cap.)';
+    return '2.5 Otros (Corr.)';
+  }
+  if (lbl.startsWith('2.6 ')) return '2.6 Activos No Fin.';
+  if (lbl.startsWith('2.7 ')) return '2.7 Activos Fin.';
+
+  // Fuentes de financiamiento
+  if (lbl.startsWith('ROOC ')) return 'ROOC';
+  if (lbl.startsWith('RO ')) return 'RO';
+  if (lbl.startsWith('RDR ')) return 'RDR';
+  if (lbl.startsWith('DyT ')) return 'DyT';
+  if (lbl.startsWith('RD ')) return 'RD';
+
+  return lbl.length > 26 ? lbl.slice(0, 25) + '…' : lbl;
+}
+
+function stackedTotals(years, rows) {
+  return years.map((_, yi) =>
+    rows.reduce((acc, r) => acc + (r.values[yi] || 0), 0)
+  );
+}
+
+function makeTotalTrace(years, totals, decimals = 0) {
+  return {
+    x: [...years],
+    y: totals,
+    text: totals.map(v =>
+      v.toLocaleString('es-PE', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      })
+    ),
+    textposition: 'top center',
+    textfont: { size: 11, color: '#1a1618', family: 'Outfit, sans-serif' },
+    mode: 'text',
+    type: 'scatter',
+    showlegend: false,
+    hoverinfo: 'skip',
+  };
+}
+
 function baseLayout(overrides = {}) {
   return Object.assign({
     font: { family: 'Outfit, sans-serif', color: '#1a1618', size: 12 },
@@ -60,8 +151,13 @@ function baseLayout(overrides = {}) {
     plot_bgcolor: 'rgba(0,0,0,0)',
     bargap: 0.28,
     bargroupgap: 0.12,
-    margin: { t: 32, r: 24, b: 52, l: 64 },
+    margin: { t: 36, r: 24, b: 56, l: 64 },
     hovermode: 'x unified',
+    hoverlabel: {
+      bgcolor: '#ffffff',
+      bordercolor: '#e8e3e6',
+      font: { family: 'Outfit, sans-serif', size: 12, color: '#1a1618' },
+    },
     legend: {
       orientation: 'h',
       y: -0.2,
@@ -96,10 +192,6 @@ function unitLabel(mode, unit = 'M') {
   return mode === 'real' ? `${base} (constantes 2021)` : `${base} (corrientes)`;
 }
 
-function shortName(label, max = 30) {
-  return label.length > max ? label.slice(0, max - 1) + '…' : label;
-}
-
 function fmtLabels(vals, decimals = 0, suffix = '') {
   return vals.map(v => (v === null || v === undefined ? '' : `${v.toFixed(decimals)}${suffix}`));
 }
@@ -122,30 +214,30 @@ function renderResumenCharts() {
         text: fmtLabels(nom.values, 0),
         textposition: 'outside',
         textfont: { size: 10.5, color: '#6e1628' },
-        name: 'PIM Nominal (S/ corrientes)',
+        name: 'PIM Nominal',
         type: 'bar',
         marker: { color: '#6e1628' },
-        hovertemplate: '<b>%{x}</b><br>PIM Nominal: S/ %{y:,.1f} M<extra></extra>',
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       },
       {
         x: [...xLabels],
         y: [...real.values],
-        name: 'PIM Real (S/ de 2021)',
+        name: 'PIM Real (2021)',
         type: 'scatter',
         mode: 'lines+markers',
         line: { color: '#1b5e3a', width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8, color: '#1b5e3a' },
-        hovertemplate: '<b>%{x}</b><br>PIM Real (2021): S/ %{y:,.1f} M<extra></extra>',
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       },
       {
         x: [...xLabels],
         y: [...dev.values],
-        name: 'Devengado Nominal',
+        name: 'Devengado',
         type: 'scatter',
         mode: 'lines+markers',
         line: { color: '#c58b16', width: 2.8, dash: 'dot', shape: 'spline', smoothing: 0.8 },
         marker: { size: 7, color: '#c58b16' },
-        hovertemplate: '<b>%{x}</b><br>Devengado: S/ %{y:,.1f} M<extra></extra>',
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       }
     ], baseLayout({
       xaxis: {
@@ -173,21 +265,24 @@ function renderResumenCharts() {
 
     plotAndResize(el2, [
       {
-        x: ALL_YEARS, y: pp0042.values, name: 'PP 0042 Recursos Hídricos (TCPA -5.1%)',
+        x: [...ALL_YEARS], y: pp0042.values, name: 'PP 0042 Rec. Hídricos',
         type: 'scatter', mode: 'lines+markers+text',
         text: fmtLabels(pp0042.values, 0), textposition: 'top center', textfont: { size: 10, color: '#1b5e3a' },
-        line: { color: '#1b5e3a', width: 3, shape: 'spline', smoothing: 0.8 }, marker: { size: 8 }
+        line: { color: '#1b5e3a', width: 3, shape: 'spline', smoothing: 0.8 }, marker: { size: 8 },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       },
       {
-        x: ALL_YEARS, y: pp0068.values, name: 'PP 0068 Desastres (TCPA +39.5%)',
+        x: [...ALL_YEARS], y: pp0068.values, name: 'PP 0068 Desastres',
         type: 'scatter', mode: 'lines+markers+text',
         text: fmtLabels(pp0068.values, 0), textposition: 'top center', textfont: { size: 10, color: '#b3263a' },
-        line: { color: '#b3263a', width: 3, shape: 'spline', smoothing: 0.8 }, marker: { size: 8 }
+        line: { color: '#b3263a', width: 3, shape: 'spline', smoothing: 0.8 }, marker: { size: 8 },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       },
       {
-        x: ALL_YEARS, y: pp0121.values, name: 'PP 0121 Articulación al Mercado',
+        x: [...ALL_YEARS], y: pp0121.values, name: 'PP 0121 Articulación',
         type: 'scatter', mode: 'lines+markers',
-        line: { color: '#c58b16', width: 2.5, dash: 'dash', shape: 'spline', smoothing: 0.8 }, marker: { size: 7 }
+        line: { color: '#c58b16', width: 2.5, dash: 'dash', shape: 'spline', smoothing: 0.8 }, marker: { size: 7 },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>',
       }
     ], baseLayout({
       yaxis: { title: 'PIM (Millones de S/ corrientes)', gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, 1120] }
@@ -204,17 +299,21 @@ function renderSectorCharts(filters) {
 
   const el1 = document.getElementById('plot-sector-stacked');
   if (el1) {
+    const totals = stackedTotals(years, series);
+    const maxTot = Math.max(...totals, 100);
     const traces = series.map((s, idx) => ({
-      x: years,
+      x: [...years],
       y: s.values,
-      name: shortName(s.label, 28),
+      name: shortLabel(s),
       type: 'bar',
       marker: { color: PALETTE[idx % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
     }));
+    traces.push(makeTotalTrace(years, totals, 0));
+
     plotAndResize(el1, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] }
     }));
   }
 
@@ -230,42 +329,42 @@ function renderSectorCharts(filters) {
 
     plotAndResize(el2, [
       {
-        x: years,
+        x: [...years],
         y: estVals,
         text: fmtLabels(estVals, 1, '%'),
         textposition: 'bottom center',
         textfont: { size: 10.5, color: '#6e1628' },
-        name: 'Participación Pliego 013 en Sector 13 (%)',
+        name: 'Part. Pliego 013',
         type: 'scatter', mode: 'lines+markers+text',
         fill: 'tozeroy',
         fillcolor: 'rgba(110, 22, 40, 0.08)',
         line: { color: '#6e1628', width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8 },
-        hovertemplate: '<b>Participación 013</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       },
       {
-        x: years,
+        x: [...years],
         y: av013Vals,
         text: fmtLabels(av013Vals, 1, '%'),
         textposition: 'top center',
         textfont: { size: 10, color: '#1b5e3a' },
-        name: 'Avance Ejecución Pliego 013 (%)',
+        name: 'Avance Pliego 013',
         type: 'scatter', mode: 'lines+markers+text',
         line: { color: '#1b5e3a', width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8 },
-        hovertemplate: '<b>Avance Pliego 013</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       },
       {
-        x: years,
+        x: [...years],
         y: avTotVals,
-        name: 'Avance Ejecución Sector 13 (%)',
+        name: 'Avance Sector 13',
         type: 'scatter', mode: 'lines+markers',
         line: { color: '#c58b16', width: 2.5, dash: 'dot', shape: 'spline', smoothing: 0.8 },
         marker: { size: 7 },
-        hovertemplate: '<b>Avance Sector 13</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       }
     ], baseLayout({
-      yaxis: { title: 'Porcentaje (%)', range: [0, 112], gridcolor: '#f0ecee', ticksuffix: '%' }
+      yaxis: { title: 'Porcentaje (%)', range: [0, 114], gridcolor: '#f0ecee', ticksuffix: '%' }
     }));
   }
 }
@@ -281,13 +380,18 @@ function renderPliegoCharts(filters) {
   if (el1a) {
     const rows = getSeriesValues('1a_Categoria', metric, mode, years, 1e6)
       .filter(r => !r.isTotal && !(`${r.key} ${r.label}`).includes('0039'));
-    plotAndResize(el1a, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 26), type: 'bar',
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
+    const traces = rows.map((s, i) => ({
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       marker: { color: PALETTE[i % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
-    })), baseLayout({
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
+    }));
+    traces.push(makeTotalTrace(years, totals, 0));
+
+    plotAndResize(el1a, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] }
     }));
   }
 
@@ -297,39 +401,41 @@ function renderPliegoCharts(filters) {
     const rows = getSeriesValues('1b_TipoGasto', metric, mode, years, 1e6).filter(r => !r.isTotal);
     const est = getBlock('1b_TipoGasto', 'Estructura del PIM');
     const corrEst = est.find(r => r.label.toLowerCase().includes('corriente'));
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
 
     const traces = rows.map((s, i) => ({
-      x: years, y: s.values, name: s.label, type: 'bar',
+      x: [...years], y: s.values, name: s.label, type: 'bar',
       text: fmtLabels(s.values, 0), textposition: 'inside', textfont: { size: 10.5, color: '#fff' },
       marker: { color: i === 0 ? '#6e1628' : '#1b5e3a' },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
     }));
 
     if (corrEst) {
       const rigVals = years.map(y => (corrEst.values[y] || 0) * 100);
       traces.push({
-        x: years,
+        x: [...years],
         y: rigVals,
         text: fmtLabels(rigVals, 1, '%'),
         textposition: 'top center',
         textfont: { size: 10.5, color: '#8c6008' },
-        name: 'Índice de rigidez (% Corriente en PIM)',
+        name: 'Rigidez (% Corriente)',
         type: 'scatter', mode: 'lines+markers+text',
         yaxis: 'y2',
         line: { color: '#c58b16', width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8 },
-        hovertemplate: '<b>Rigidez del gasto</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       });
     }
 
     plotAndResize(el1b, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' },
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.14] },
       yaxis2: {
         title: '% Rigidez', overlaying: 'y', side: 'right',
-        range: [0, 108], showgrid: false, ticksuffix: '%'
+        range: [0, 110], showgrid: false, ticksuffix: '%'
       },
-      margin: { t: 32, r: 58, b: 52, l: 64 }
+      margin: { t: 36, r: 58, b: 56, l: 64 }
     }));
   }
 
@@ -337,13 +443,18 @@ function renderPliegoCharts(filters) {
   const el1c = document.getElementById('plot-1c-gen');
   if (el1c) {
     const rows = getSeriesValues('1c_Generica', metric, mode, years, 1e6).filter(r => !r.isTotal);
-    plotAndResize(el1c, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 28), type: 'bar',
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
+    const traces = rows.map((s, i) => ({
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       marker: { color: PALETTE[i % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
-    })), baseLayout({
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
+    }));
+    traces.push(makeTotalTrace(years, totals, 0));
+
+    plotAndResize(el1c, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] }
     }));
   }
 
@@ -392,37 +503,24 @@ function renderPliegoCharts(filters) {
       const s = rows.find(r => r.label === lbl);
       if (!s) return;
       traces.push({
-        x: years,
+        x: [...years],
         y: s.values,
-        name: shortName(s.label, 30),
+        name: shortLabel(s),
         type: 'bar',
         marker: { color: colorByLabel[lbl] || '#888' },
-        hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
       });
     });
 
-    // Totales anuales encima de cada barra
-    const totals = years.map((_, yi) =>
-      rows.reduce((acc, r) => acc + (r.values[yi] || 0), 0)
-    );
+    const totals = stackedTotals(years, rows);
     const maxTot = Math.max(...totals, 100);
-    traces.push({
-      x: years,
-      y: totals,
-      text: totals.map(v => Math.round(v).toLocaleString('es-PE')),
-      textposition: 'top center',
-      textfont: { size: 11, color: '#1a1618', family: 'Outfit, sans-serif' },
-      mode: 'text',
-      type: 'scatter',
-      showlegend: false,
-      hoverinfo: 'skip'
-    });
+    traces.push(makeTotalTrace(years, totals, 0));
 
     plotAndResize(el1dStack, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.15] },
-      legend: { orientation: 'h', y: -0.25, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
-      margin: { t: 32, r: 20, b: 90, l: 64 }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] },
+      legend: { orientation: 'h', y: -0.26, x: 0.5, xanchor: 'center', font: { size: 10.5 } },
+      margin: { t: 36, r: 20, b: 96, l: 64 }
     }));
   }
 
@@ -449,27 +547,26 @@ function renderPliegoCharts(filters) {
         showEndLabel && y === lastYr ? `${Math.round(vals[idx])}%` : ''
       );
       return {
-        x: years,
+        x: [...years],
         y: vals,
         text: textArr,
         textposition: code === '0068' ? 'bottom right' : 'middle right',
         textfont: { size: 10.5, color: catColors[code] || PALETTE[i % PALETTE.length] },
-        name: shortName(r.label, 24),
+        name: shortLabel(r),
         type: 'scatter',
         mode: showEndLabel ? 'lines+markers+text' : 'lines+markers',
         line: { color: catColors[code] || PALETTE[i % PALETTE.length], width: 2.6, shape: 'spline', smoothing: 0.8 },
         marker: { size: 7 },
-        hovertemplate: `<b>${r.label}</b><br>%{x}: %{y:.1f}%<extra></extra>`
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       };
     });
 
-    // Línea negra discontinua: Total Pliego 013 (% Capital en PIM)
     const capEst = getBlock('1b_TipoGasto', 'Estructura del PIM')
       .find(r => r.label.toLowerCase().includes('capital'));
     if (capEst) {
       const totVals = years.map(y => (capEst.values[y] || 0) * 100);
       traces.push({
-        x: years,
+        x: [...years],
         y: totVals,
         text: years.map((y, idx) => y === lastYr ? `${totVals[idx].toFixed(1)}%` : ''),
         textposition: 'middle right',
@@ -479,7 +576,7 @@ function renderPliegoCharts(filters) {
         mode: 'lines+markers+text',
         line: { color: '#1a1618', width: 3, dash: 'dash', shape: 'spline', smoothing: 0.8 },
         marker: { size: 8, symbol: 'square', color: '#1a1618' },
-        hovertemplate: '<b>Total Pliego 013 (% Capital)</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       });
     }
 
@@ -507,12 +604,12 @@ function renderPP0042Charts(filters) {
 
     if (prodView === 'operativos') {
       plotAndResize(el2a, ops.map((s, i) => ({
-        x: years, y: s.values, name: shortName(s.label, 30),
+        x: [...years], y: s.values, name: shortLabel(s),
         text: fmtLabels(s.values, 2), textposition: 'top center', textfont: { size: 10 },
         type: 'scatter', mode: 'lines+markers+text',
         line: { color: PALETTE[i % PALETTE.length], width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8 },
-        hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.2f} M<extra></extra>`
+        hovertemplate: '%{fullData.name}: S/ %{y:,.2f} M<extra></extra>'
       })), baseLayout({
         yaxis: { title: `Productos Operativos — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.2f' }
       }));
@@ -520,27 +617,26 @@ function renderPP0042Charts(filters) {
       const traces = [];
       if (proy) {
         traces.push({
-          x: years, y: proy.values, name: 'Proyectos de inversión (>96%)',
+          x: [...years], y: proy.values, name: 'Proyectos Inv. (>96%)',
           text: fmtLabels(proy.values, 0), textposition: 'outside', textfont: { size: 10.5, color: '#1b5e3a' },
           type: 'bar', marker: { color: '#1b5e3a' },
-          hovertemplate: '<b>Proyectos de inversión</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>'
+          hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
         });
       }
-      // Sum operative products for clean dual-axis comparison
       const opsTotal = years.map((_, idx) => ops.reduce((acc, o) => acc + (o.values[idx] || 0), 0));
       traces.push({
-        x: years, y: opsTotal, name: 'Total Productos Operativos (eje der.)',
+        x: [...years], y: opsTotal, name: 'Prod. Operativos (eje der.)',
         text: fmtLabels(opsTotal, 1), textposition: 'top center', textfont: { size: 10, color: '#6e1628' },
         type: 'scatter', mode: 'lines+markers+text', yaxis: 'y2',
         line: { color: '#6e1628', width: 3, shape: 'spline', smoothing: 0.8 },
         marker: { size: 8 },
-        hovertemplate: '<b>Productos operativos</b><br>%{x}: S/ %{y:,.2f} M<extra></extra>'
+        hovertemplate: '%{fullData.name}: S/ %{y:,.2f} M<extra></extra>'
       });
 
       plotAndResize(el2a, traces, baseLayout({
         yaxis: { title: `Proyectos — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, 820] },
         yaxis2: { title: 'Productos operativos (M S/)', overlaying: 'y', side: 'right', showgrid: false, range: [0, 28] },
-        margin: { t: 32, r: 62, b: 56, l: 64 }
+        margin: { t: 36, r: 62, b: 56, l: 64 }
       }));
     }
   }
@@ -549,18 +645,15 @@ function renderPP0042Charts(filters) {
   const el2aAv = document.getElementById('plot-2a-av');
   if (el2aAv) {
     const rows = getBlock('2a_PP_Producto', 'Avance de ejecución').filter(r => !r.is_total);
-    plotAndResize(el2aAv, rows.map((r, i) => {
-      const vals = years.map(y => (r.values[y] || 0) * 100);
-      return {
-        x: years,
-        y: vals,
-        name: shortName(r.label, 28),
-        type: 'scatter', mode: 'lines+markers',
-        line: { color: PALETTE[i % PALETTE.length], width: 3, shape: 'spline', smoothing: 0.8 },
-        marker: { size: 8 },
-        hovertemplate: `<b>${r.label}</b><br>%{x}: %{y:.1f}%<extra></extra>`
-      };
-    }), baseLayout({
+    plotAndResize(el2aAv, rows.map((r, i) => ({
+      x: [...years],
+      y: years.map(y => (r.values[y] || 0) * 100),
+      name: shortLabel(r),
+      type: 'scatter', mode: 'lines+markers',
+      line: { color: PALETTE[i % PALETTE.length], width: 3, shape: 'spline', smoothing: 0.8 },
+      marker: { size: 8 },
+      hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
+    })), baseLayout({
       yaxis: { title: 'Avance (Devengado / PIM %)', range: [0, 112], gridcolor: '#f0ecee', ticksuffix: '%' }
     }));
   }
@@ -569,13 +662,18 @@ function renderPP0042Charts(filters) {
   const el2c = document.getElementById('plot-2c-gen');
   if (el2c) {
     const rows = getSeriesValues('2c_PP_Generica', metric, mode, years, 1e6).filter(r => !r.isTotal);
-    plotAndResize(el2c, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 28), type: 'bar',
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
+    const traces = rows.map((s, i) => ({
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       marker: { color: PALETTE[i % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
-    })), baseLayout({
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
+    }));
+    traces.push(makeTotalTrace(years, totals, 0));
+
+    plotAndResize(el2c, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] }
     }));
   }
 
@@ -583,13 +681,18 @@ function renderPP0042Charts(filters) {
   const el2d = document.getElementById('plot-2d-fuente');
   if (el2d) {
     const rows = getSeriesValues('2d_PP_Fuente', metric, mode, years, 1e6).filter(r => !r.isTotal);
-    plotAndResize(el2d, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 30), type: 'bar',
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
+    const traces = rows.map((s, i) => ({
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       marker: { color: i === 0 ? '#6e1628' : i === 2 ? '#1b5e3a' : PALETTE[(i + 2) % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} M<extra></extra>`
-    })), baseLayout({
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} M<extra></extra>'
+    }));
+    traces.push(makeTotalTrace(years, totals, 0));
+
+    plotAndResize(el2d, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode)}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.16] }
     }));
   }
 }
@@ -600,7 +703,7 @@ function renderPP0042Charts(filters) {
 function renderActividadCharts(filters) {
   const { mode, metric, years } = filters;
 
-  // 2e PIM vs Devengado (miles de S/) — leído desde 'Actividad elegida: evolución'
+  // 2e PIM vs Devengado (miles de S/)
   const el2e = document.getElementById('plot-2e-act');
   if (el2e) {
     const evol = getBlock('2e_Actividad', 'Actividad elegida: evolución');
@@ -613,7 +716,7 @@ function renderActividadCharts(filters) {
       const raw = row?.values[y];
       if (raw === null || raw === undefined) return null;
       const val = mode === 'real' ? (raw / getDeflactor(y)) * 100 : raw;
-      return val / 1000; // miles de S/
+      return val / 1000;
     };
 
     const piaVals = years.map(y => scaleFn(piaRow, y));
@@ -623,35 +726,35 @@ function renderActividadCharts(filters) {
 
     plotAndResize(el2e, [
       {
-        x: years, y: piaVals,
+        x: [...years], y: piaVals,
         text: fmtLabels(piaVals, 1), textposition: 'outside', textfont: { size: 10, color: '#8c6008' },
-        name: 'PIA (miles S/)', type: 'bar', marker: { color: '#c58b16' },
-        hovertemplate: '<b>PIA</b><br>%{x}: S/ %{y:,.1f} mil<extra></extra>'
+        name: 'PIA', type: 'bar', marker: { color: '#c58b16' },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} mil<extra></extra>'
       },
       {
-        x: years, y: pimVals,
+        x: [...years], y: pimVals,
         text: fmtLabels(pimVals, 1), textposition: 'outside', textfont: { size: 10, color: '#6e1628' },
-        name: 'PIM (miles S/)', type: 'bar', marker: { color: '#6e1628' },
-        hovertemplate: '<b>PIM</b><br>%{x}: S/ %{y:,.1f} mil<extra></extra>'
+        name: 'PIM', type: 'bar', marker: { color: '#6e1628' },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} mil<extra></extra>'
       },
       {
-        x: years, y: devVals,
+        x: [...years], y: devVals,
         text: fmtLabels(devVals, 1), textposition: 'outside', textfont: { size: 10, color: '#1b5e3a' },
-        name: 'Devengado (miles S/)', type: 'bar', marker: { color: '#1b5e3a' },
-        hovertemplate: '<b>Devengado</b><br>%{x}: S/ %{y:,.1f} mil<extra></extra>'
+        name: 'Devengado', type: 'bar', marker: { color: '#1b5e3a' },
+        hovertemplate: '%{fullData.name}: S/ %{y:,.1f} mil<extra></extra>'
       },
       {
-        x: years, y: avVals,
+        x: [...years], y: avVals,
         text: fmtLabels(avVals, 1, '%'), textposition: 'top center', textfont: { size: 10.5, color: '#2a5b7c' },
         name: 'Avance (%)', type: 'scatter', mode: 'lines+markers+text', yaxis: 'y2',
         line: { color: '#2a5b7c', width: 3, shape: 'spline', smoothing: 0.8 }, marker: { size: 8 },
-        hovertemplate: '<b>Avance</b><br>%{x}: %{y:.1f}%<extra></extra>'
+        hovertemplate: '%{fullData.name}: %{y:.1f}%<extra></extra>'
       }
     ], baseLayout({
       barmode: 'group',
       yaxis: { title: unitLabel(mode, 'K'), gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, 820] },
       yaxis2: { title: 'Avance (%)', overlaying: 'y', side: 'right', range: [0, 118], showgrid: false, ticksuffix: '%' },
-      margin: { t: 36, r: 58, b: 52, l: 64 }
+      margin: { t: 36, r: 58, b: 56, l: 64 }
     }));
   }
 
@@ -659,14 +762,19 @@ function renderActividadCharts(filters) {
   const el2f = document.getElementById('plot-2f-gen');
   if (el2f) {
     const rows = getSeriesValues('2f_Act_Generica', metric, mode, years, 1000).filter(r => !r.isTotal);
-    plotAndResize(el2f, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 28), type: 'bar',
+    const totals = stackedTotals(years, rows);
+    const maxTot = Math.max(...totals, 100);
+    const traces = rows.map((s, i) => ({
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       text: fmtLabels(s.values, 1), textposition: 'inside', textfont: { size: 10.5, color: '#fff' },
       marker: { color: i === 0 ? '#6e1628' : '#1b5e3a' },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} mil<extra></extra>`
-    })), baseLayout({
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} mil<extra></extra>'
+    }));
+    traces.push(makeTotalTrace(years, totals, 1));
+
+    plotAndResize(el2f, traces, baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode, 'K')}`, gridcolor: '#f0ecee', tickformat: ',.0f' }
+      yaxis: { title: `${metric} — ${unitLabel(mode, 'K')}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, maxTot * 1.18] }
     }));
   }
 
@@ -676,13 +784,13 @@ function renderActividadCharts(filters) {
     const rows = getSeriesValues('2g_Act_Fuente', metric, mode, years, 1000)
       .filter(r => !r.isTotal && r.values.some(v => v && v > 0));
     plotAndResize(el2g, rows.map((s, i) => ({
-      x: years, y: s.values, name: shortName(s.label, 30), type: 'bar',
+      x: [...years], y: s.values, name: shortLabel(s), type: 'bar',
       text: fmtLabels(s.values, 1), textposition: 'outside', textfont: { size: 10.5, color: '#1b5e3a' },
       marker: { color: i === 0 ? '#1b5e3a' : PALETTE[(i + 1) % PALETTE.length] },
-      hovertemplate: `<b>${s.label}</b><br>%{x}: S/ %{y:,.1f} mil<extra></extra>`
+      hovertemplate: '%{fullData.name}: S/ %{y:,.1f} mil<extra></extra>'
     })), baseLayout({
       barmode: 'stack',
-      yaxis: { title: `${metric} — ${unitLabel(mode, 'K')}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, 800] }
+      yaxis: { title: `${metric} — ${unitLabel(mode, 'K')}`, gridcolor: '#f0ecee', tickformat: ',.0f', range: [0, 820] }
     }));
   }
 }
